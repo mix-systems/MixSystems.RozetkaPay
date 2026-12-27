@@ -2,6 +2,8 @@
 
 `MixSystems.RozetkaPay` is a .NET SDK for RozetkaPay API integration.
 
+Guide with examples: https://lab.mixsystems.net/rozetkapay/
+
 It provides typed clients and models for:
 - Payments (create, confirm, cancel, refund, refund retry/cancel, list, receipt, callback resend)
 - PayParts (installments, refund retry/cancel)
@@ -102,6 +104,9 @@ it are easy to get wrong, and both cost real money.
 `RozetkaPayTransportException` derives from `RozetkaPayException`, so the documented catch clause sees it:
 
 ```csharp
+using MixSystems.RozetkaPay.Exceptions;
+using MixSystems.RozetkaPay.Models.Payments;
+
 try
 {
     PaymentOperationResult result = await payments.CreateAsync(request, ct);
@@ -162,6 +167,11 @@ an issue on this repository.
 dotnet add package MixSystems.RozetkaPay
 ```
 
+The C# examples in this file compile as they are in an ASP.NET Core project with implicit usings. Names an
+example does not declare (`builder`, `app`, `services`, `serviceProvider`, `configuration`, `logger`,
+`cancellationToken`, `payments`, `request`, `login` and so on) stand for objects of your own application or come
+from an earlier example. A block that starts with `// Excerpt` needs code of yours to compile.
+
 ## Quick Start (ASP.NET Core)
 
 ### 1) Configure credentials
@@ -200,35 +210,33 @@ CreatePaymentRequest request = new()
 {
     Amount = 100.00m,
     Currency = "UAH",
-    ExternalId = $"order-{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}",
+    ExternalId = "order-1001", // from your own order: same order, same id
     Mode = PaymentMode.Hosted,
     CallbackUrl = "https://example.com/api/v1/webhooks/rozetkapay",
     ResultUrl = "https://example.com/checkout/result",
     Confirm = true,
     Description = "Order payment",
-    Customer = new CustomerInfo
+    Customer = new CustomerRequestUserDetails
     {
         Email = "customer@example.com",
         ColorMode = CheckoutColorMode.White,
-        UserInfo = new CustomerUserInfo
-        {
-            Locale = CustomerCheckoutLocale.UK
-        }
+        Locale = CustomerCheckoutLocale.UK
     }
 };
 
-PaymentResponse response = await payments.CreateAsync(request, cancellationToken);
-string? checkoutUrl = response.Action?.Value ?? response.CheckoutUrl;
+PaymentOperationResult payment = await payments.CreateAsync(request, cancellationToken);
+string? checkoutUrl = payment.Action?.Value;
 ```
 
 ### 4) Or inject the whole SDK behind one contract
 
 ```csharp
 using MixSystems.RozetkaPay;
+using MixSystems.RozetkaPay.Models.Payments;
 
 IRozetkaPayClient client = serviceProvider.GetRequiredService<IRozetkaPayClient>();
 
-PaymentResponse info = await client.Payments.GetInfoAsync("external-order-id", cancellationToken);
+PaymentStatusResult info = await client.Payments.GetInfoAsync("external-order-id", cancellationToken);
 ```
 
 ## Configuration
@@ -374,6 +382,9 @@ delays, and when retries are enabled, at least one attempt with `MaxDelay` no sm
 has to be turned on deliberately.
 
 ```csharp
+using MixSystems.RozetkaPay.Configuration;
+using MixSystems.RozetkaPay.Extensions;
+
 services.AddRozetkaPay(options =>
 {
     options.Login = login;
@@ -601,6 +612,9 @@ configure the client without DI. The only change is the removal of the obsolete 
 property described under **TLS certificate validation** above; nothing else about these overloads changed:
 
 ```csharp
+using MixSystems.RozetkaPay.Configuration;
+using MixSystems.RozetkaPay.Extensions;
+
 services.AddRozetkaPay(new RozetkaPayConfiguration
 {
     Login = login,
@@ -656,16 +670,20 @@ In tests you can substitute a contract with any mocking framework, or with a pla
 that needs no extra dependency:
 
 ```csharp
+// Excerpt: compiles once the remaining IPaymentService members are implemented.
+using MixSystems.RozetkaPay.Models.Payments;
+using MixSystems.RozetkaPay.Services;
+
 internal sealed class FakePaymentService : IPaymentService
 {
     public CreatePaymentRequest? LastRequest { get; private set; }
 
-    public Task<PaymentResponse> CreateAsync(
+    public Task<PaymentOperationResult> CreateAsync(
         CreatePaymentRequest request,
         CancellationToken cancellationToken = default)
     {
         LastRequest = request;
-        return Task.FromResult(new PaymentResponse { Status = "success" });
+        return Task.FromResult(new PaymentOperationResult { IsSuccess = true });
     }
 
     // Implement (or throw from) the remaining members your test does not exercise.
@@ -673,6 +691,10 @@ internal sealed class FakePaymentService : IPaymentService
 ```
 
 ```csharp
+// Excerpt: FakePaymentService is your own fake from the previous block.
+using MixSystems.RozetkaPay.Extensions;
+using MixSystems.RozetkaPay.Services;
+
 ServiceCollection services = new();
 services.AddScoped<IPaymentService>(_ => new FakePaymentService());
 services.AddRozetkaPay(configuration); // does not overwrite the fake
@@ -928,6 +950,7 @@ type; the historical `SubscriptionPaymentMethod` describes a different shape and
 using MixSystems.RozetkaPay.Models.InStorePayments;
 using MixSystems.RozetkaPay.Services;
 
+#pragma warning disable RZPAY001 // access confirmed with RozetkaPay
 IInStorePaymentService inStore = serviceProvider.GetRequiredService<IInStorePaymentService>();
 
 InStorePaymentCreateResponse created = await inStore.CreateAsync(
@@ -978,9 +1001,11 @@ values and the SDK encodes each exactly once.
 > interpret them against a real response from your account.
 
 ```csharp
+using MixSystems.RozetkaPay.Models.Merchants;
 using MixSystems.RozetkaPay.Models.Partners;
 using MixSystems.RozetkaPay.Services;
 
+#pragma warning disable RZPAY001 // access confirmed with RozetkaPay
 IPartnerService partners = serviceProvider.GetRequiredService<IPartnerService>();
 
 // No query at all.
@@ -1028,6 +1053,9 @@ For a single child, set it once in configuration (`OnBehalfOf`). For a platform,
 to a *different* child, use `ActingFor`:
 
 ```csharp
+using MixSystems.RozetkaPay.Models.Payments;
+using MixSystems.RozetkaPay.Services;
+
 IPaymentService payments = serviceProvider.GetRequiredService<IPaymentService>();
 
 // One client, one HttpClient, many merchants.
@@ -1101,6 +1129,9 @@ pinned on the enum members rather than derived from the SDK naming policy, which
 documented success is a bare HTTP `302` whose `Location` header is the entire result.
 
 ```csharp
+using System.Net;
+using MixSystems.RozetkaPay.Models.PaymentInstructions;
+
 PaymentInstructionDeclineResult declined = await instructions.DeclineAsync(
     "project-1",
     "instruction-1",
@@ -1141,8 +1172,10 @@ to release that client:
 
 ```csharp
 using MixSystems.RozetkaPay.Configuration;
+using MixSystems.RozetkaPay.Models.PaymentInstructions;
 using MixSystems.RozetkaPay.Services;
 
+RozetkaPayConfiguration configuration = new() { Login = login, Password = password };
 PaymentInstructionService service = new(configuration, httpClient);
 using (service as IDisposable)
 {
@@ -1225,13 +1258,26 @@ guess is the leak. To keep route-level observability, pass your own static route
 overload:
 
 ```csharp
-// Fails closed: logs "[redacted]".
-return await GetAsync<MyResponse>($"/api/things/v1/{escapedId}", cancellationToken);
+using MixSystems.RozetkaPay.Configuration;
+using MixSystems.RozetkaPay.Services;
 
-// Logs the template. The identifier still reaches the wire.
-private const string ThingLogLabel = "/api/things/v1/{thing_id}";
+public sealed class ThingService(
+    RozetkaPayConfiguration configuration,
+    HttpClient httpClient,
+    ILogger<ThingService> logger) : BaseService(configuration, httpClient, logger)
+{
+    private const string ThingLogLabel = "/api/things/v1/{thing_id}";
 
-return await GetAsync<MyResponse>($"/api/things/v1/{escapedId}", ThingLogLabel, cancellationToken);
+    // Fails closed: logs "[redacted]".
+    public Task<ThingResponse> GetWithoutLabelAsync(string id, CancellationToken cancellationToken) =>
+        GetAsync<ThingResponse>($"/api/things/v1/{Uri.EscapeDataString(id)}", cancellationToken);
+
+    // Logs the template. The identifier still reaches the wire.
+    public Task<ThingResponse> GetWithLabelAsync(string id, CancellationToken cancellationToken) =>
+        GetAsync<ThingResponse>($"/api/things/v1/{Uri.EscapeDataString(id)}", ThingLogLabel, cancellationToken);
+}
+
+public sealed record ThingResponse(string Id);
 ```
 
 The label must be a compile-time constant or literal. Never build one by interpolating an identifier,
@@ -1261,6 +1307,9 @@ clients, add it with a `DelegatingHandler` or an `IHttpClientLogger` that logs a
 yourself:
 
 ```csharp
+// Excerpt: MyRedactingLoggingHandler is your own DelegatingHandler.
+using MixSystems.RozetkaPay.Extensions;
+
 services.AddRozetkaPay(configuration);
 services.AddHttpClient("RozetkaPay").AddHttpMessageHandler(() => new MyRedactingLoggingHandler());
 ```
@@ -1367,15 +1416,18 @@ The SDK throws typed exceptions, all deriving from `RozetkaPayException`:
 | 500 and any other non-success status | `RozetkaPayException` |
 
 ```csharp
+using MixSystems.RozetkaPay.Exceptions;
+using MixSystems.RozetkaPay.Models.Payments;
+
 try
 {
-    var response = await payments.CreateAsync(request, cancellationToken);
+    PaymentOperationResult payment = await payments.CreateAsync(request, cancellationToken);
 }
-catch (RozetkaPayValidationException ex)
+catch (RozetkaPayValidationException)
 {
     // invalid request payload
 }
-catch (RozetkaPayAuthorizationException ex)
+catch (RozetkaPayAuthorizationException)
 {
     // wrong credentials or access denied
 }
@@ -1394,9 +1446,12 @@ Every exception raised from a non-success HTTP response carries a `RozetkaPayApi
 | `RawBody` | `string` | Response body exactly as received, `string.Empty` for an empty body |
 
 ```csharp
+using MixSystems.RozetkaPay.Exceptions;
+using MixSystems.RozetkaPay.Models.Payments;
+
 try
 {
-    PaymentResponse response = await payments.GetInfoAsync(
+    PaymentStatusResult status = await payments.GetInfoAsync(
         externalId,
         cancellationToken);
 }
@@ -1437,6 +1492,8 @@ left `null`.
 exception, a transport failure, or a response the SDK could not deserialize:
 
 ```csharp
+using MixSystems.RozetkaPay.Exceptions;
+
 // ApiError is null: nothing was received from the API.
 var manual = new RozetkaPayException("cannot reach the gateway");
 ```
