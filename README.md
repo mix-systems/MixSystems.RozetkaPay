@@ -14,6 +14,8 @@ By [MIX Systems](https://mixsystems.net). Previously published as `SYT.RozetkaPa
 Consumer installation and usage documentation lives in the package README
 (`src/MixSystems.RozetkaPay/README.md`), which is also shipped on NuGet.
 
+Guide with examples: https://lab.mixsystems.net/rozetkapay/
+
 The package ships an embedded `128x128` icon and a companion `.snupkg` symbol package with
 Source Link metadata, so a debugger can step from the compiled assembly straight into the
 exact repository source the package was built from:

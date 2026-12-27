@@ -1,5 +1,8 @@
 # SDK Contract Hardening Implementation Plan
 
+> **Historical planning document.** The code blocks are excerpts from the design discussion, not usage examples:
+> they do not compile on their own. Working examples are in the [package README](../../../src/MixSystems.RozetkaPay/README.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Bring `MixSystems.RozetkaPay` in line with the published RozetkaPay API — close two security blockers, two correctness blockers, and the CI gap that let all of it ship in 1.0.0.
